@@ -84,7 +84,7 @@ extern  const uint8_t char_value[4]                 ;
 #define CHAR_DECLARATION_SIZE       (sizeof(uint8_t))
 #define SVC_INST_ID                 0
 
-extern bool notify_flag;
+extern bool getval_running;
 extern uint16_t send_count;
 extern bool connected;
 
