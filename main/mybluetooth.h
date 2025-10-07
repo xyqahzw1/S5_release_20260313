@@ -42,14 +42,8 @@ extern uint16_t heart_rate_handle_table[HRS_IDX_NB];
 extern bool notify_flag;
 extern uint16_t send_count;
 
-#define CONFIG_SET_RAW_ADV_DATA
-#ifdef CONFIG_SET_RAW_ADV_DATA
 extern uint8_t raw_adv_data[];
 extern uint8_t raw_scan_rsp_data[];
-
-#endif /* CONFIG_SET_RAW_ADV_DATA */
-
-extern esp_ble_adv_params_t adv_params;
 
 struct gatts_profile_inst {
     esp_gatts_cb_t gatts_cb;
@@ -98,3 +92,4 @@ void gatts_event_handler(esp_gatts_cb_event_t event, esp_gatt_if_t gatts_if, esp
 void ble_init();
 
 #endif
+

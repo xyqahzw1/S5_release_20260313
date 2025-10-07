@@ -32,8 +32,8 @@
 #define SAMPLE_QUEUE_LEN 1024 // 根据能接受的缓冲长度调整;
 #define BLE_TX_INTERVAL_MS 50 // 每 50ms 发送一个大包，可按需调整;
 #define BLE_RETRY_DELAY_MS 10
-#define BLE_ACCMU_ITEMS 5   // 5帧放在一起形成一个大包；
-#define SINGLE_FRAME_LEN 13 // 单条数据的长度；
+#define BLE_ACCMU_ITEMS 5     // 5帧放在一起形成一个大包；
+#define SINGLE_FRAME_LEN 13   // 单条数据的长度；
 
 #ifndef MIN
 #define MIN(a, b) (((a) < (b)) ? (a) : (b))

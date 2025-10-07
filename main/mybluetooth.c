@@ -5,7 +5,6 @@
 uint8_t adv_config_done = 0;// 用于标记广告数据配置是否完成，初始值为 0
 
 prepare_type_env_t prepare_write_env;// 用于保存写入请求相关的环境数据
-#ifdef CONFIG_SET_RAW_ADV_DATA
 // 如果启用了 CONFIG_SET_RAW_ADV_DATA 配置，定义原始广告数据
 uint8_t raw_adv_data[] = {
         /* flags */
@@ -27,17 +26,44 @@ uint8_t raw_scan_rsp_data[] = {
 };
 
 
-#endif /* CONFIG_SET_RAW_ADV_DATA */
 
-esp_ble_adv_params_t adv_params = {
-    .adv_int_min         = 0x20, // 最小广告间隔（单位为 0.625ms），0x20 即 32 * 0.625ms = 20ms
-    .adv_int_max         = 0x40, // 最大广告间隔，0x40 即 64 * 0.625ms = 40ms
-    .adv_type            = ADV_TYPE_IND, // 广告类型，指示性广告
-    .own_addr_type       = BLE_ADDR_TYPE_PUBLIC, // 公共地址类型
-    .channel_map         = ADV_CHNL_ALL, // 广告信道，使用所有信道
-    .adv_filter_policy   = ADV_FILTER_ALLOW_SCAN_ANY_CON_ANY, // 广告过滤策略，允许任何扫描和连接
+
+static const uint8_t BLE_EXT_ADV_HANDLE = 0;
+
+static esp_ble_gap_ext_adv_params_t ext_adv_params = {
+    .type           = ESP_BLE_GAP_SET_EXT_ADV_PROP_LEGACY_IND,
+    .interval_min   = 0x20, // 32 * 0.625 ms = 20 ms
+    .interval_max   = 0x40, // 64 * 0.625 ms = 40 ms
+    .channel_map    = ADV_CHNL_ALL,
+    .own_addr_type  = BLE_ADDR_TYPE_PUBLIC,
+    .peer_addr_type = BLE_ADDR_TYPE_PUBLIC,
+    .peer_addr      = {0},
+    .filter_policy  = ADV_FILTER_ALLOW_SCAN_ANY_CON_ANY,
+    .tx_power       = EXT_ADV_TX_PWR_NO_PREFERENCE,
+    .primary_phy    = ESP_BLE_GAP_PHY_1M,
+    .max_skip       = 0,
+    .secondary_phy  = ESP_BLE_GAP_PHY_1M,
+    .sid            = 0,
+    .scan_req_notif = false,
 };
 
+static const esp_ble_gap_ext_adv_t ext_adv_cfg = {
+    .instance   = BLE_EXT_ADV_HANDLE,
+    .duration   = 0,
+    .max_events = 0,
+};
+
+static void start_ext_advertising(void)
+{
+    if (adv_config_done != 0) {
+        return;
+    }
+
+    esp_err_t ret = esp_ble_gap_ext_adv_start(1, &ext_adv_cfg);
+    if (ret != ESP_OK) {
+        ESP_LOGE(BLE_TAG, "ext adv start failed: %s", esp_err_to_name(ret));
+    }
+}
 
 struct gatts_profile_inst heart_rate_profile_tab[PROFILE_NUM] = {
     [PROFILE_APP_IDX] = {
@@ -106,69 +132,84 @@ const esp_gatts_attr_db_t gatt_db[HRS_IDX_NB] =
 void gap_event_handler(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *param)
 {
     switch (event) {
-    #ifdef CONFIG_SET_RAW_ADV_DATA
-        // 处理广告数据设置完成事件，当原始广告数据设置完成时触发
-        case ESP_GAP_BLE_ADV_DATA_RAW_SET_COMPLETE_EVT:
-            adv_config_done &= (~ADV_CONFIG_FLAG); // 清除广告配置完成标志
-            if (adv_config_done == 0) {
-                esp_ble_gap_start_advertising(&adv_params); // 如果所有广告配置完成，则开始广告
+        case ESP_GAP_BLE_EXT_ADV_SET_PARAMS_COMPLETE_EVT: {
+            if (param->ext_adv_set_params.status != ESP_BT_STATUS_SUCCESS) {
+                ESP_LOGE(BLE_TAG, "set ext adv params failed, status %d", param->ext_adv_set_params.status);
+                break;
             }
-            break;
-        
-        // 处理扫描响应数据设置完成事件，当原始扫描响应数据设置完成时触发
-        case ESP_GAP_BLE_SCAN_RSP_DATA_RAW_SET_COMPLETE_EVT:
-            adv_config_done &= (~SCAN_RSP_CONFIG_FLAG); // 清除扫描响应配置完成标志
-            if (adv_config_done == 0) {
-                esp_ble_gap_start_advertising(&adv_params); // 如果所有配置完成，则开始广告
-            }
-            break;
-    #else
-    // 以下部分已注释掉，涉及使用标准广告数据和扫描响应数据的设置
-    //     case ESP_GAP_BLE_ADV_DATA_SET_COMPLETE_EVT:
-    //         adv_config_done &= (~ADV_CONFIG_FLAG); // 清除广告数据配置标志
-    //         if (adv_config_done == 0) {
-    //             esp_ble_gap_start_advertising(&adv_params); // 启动广告
-    //         }
-    //         break;
-    //     case ESP_GAP_BLE_SCAN_RSP_DATA_SET_COMPLETE_EVT:
-    //         adv_config_done &= (~SCAN_RSP_CONFIG_FLAG); // 清除扫描响应数据配置标志
-    //         if (adv_config_done == 0) {
-    //             esp_ble_gap_start_advertising(&adv_params); // 启动广告
-    //         }
-    //         break;
-    #endif
-        
-        // 处理广告启动完成事件，指示广告是否启动成功
-        case ESP_GAP_BLE_ADV_START_COMPLETE_EVT:
-            if (param->adv_start_cmpl.status != ESP_BT_STATUS_SUCCESS) {
-                ESP_LOGE(BLE_TAG, "advertising start failed"); // 如果启动广告失败，输出错误日志
+
+            adv_config_done = 0;
+
+            esp_err_t ret = esp_ble_gap_config_ext_adv_data_raw(
+                BLE_EXT_ADV_HANDLE,
+                sizeof(raw_adv_data),
+                raw_adv_data);
+            if (ret) {
+                ESP_LOGE(BLE_TAG, "config ext adv data failed: %s", esp_err_to_name(ret));
             } else {
-                ESP_LOGI(BLE_TAG, "advertising start successfully"); // 如果启动广告成功，输出日志
+                adv_config_done |= ADV_CONFIG_FLAG;
             }
-            break;
-        
-        // 处理广告停止完成事件，指示广告是否停止成功
-        case ESP_GAP_BLE_ADV_STOP_COMPLETE_EVT:
-            if (param->adv_stop_cmpl.status != ESP_BT_STATUS_SUCCESS) {
-                ESP_LOGE(BLE_TAG, "Advertising stop failed"); // 如果停止广告失败，输出错误日志
+
+            ret = esp_ble_gap_config_ext_scan_rsp_data_raw(
+                BLE_EXT_ADV_HANDLE,
+                sizeof(raw_scan_rsp_data),
+                raw_scan_rsp_data);
+            if (ret) {
+                ESP_LOGE(BLE_TAG, "config ext scan rsp data failed: %s", esp_err_to_name(ret));
             } else {
-                ESP_LOGI(BLE_TAG, "Stop adv successfully"); // 如果停止广告成功，输出日志
+                adv_config_done |= SCAN_RSP_CONFIG_FLAG;
+            }
+
+            start_ext_advertising();
+            break;
+        }
+
+        case ESP_GAP_BLE_EXT_ADV_DATA_SET_COMPLETE_EVT:
+            if (param->ext_adv_data_set.status != ESP_BT_STATUS_SUCCESS) {
+                ESP_LOGE(BLE_TAG, "ext adv data set failed, status %d", param->ext_adv_data_set.status);
+            } else {
+                adv_config_done &= (~ADV_CONFIG_FLAG);
+                start_ext_advertising();
             }
             break;
-        
-        // 处理连接参数更新事件，打印连接参数更新的状态信息
+
+        case ESP_GAP_BLE_EXT_SCAN_RSP_DATA_SET_COMPLETE_EVT:
+            if (param->scan_rsp_set.status != ESP_BT_STATUS_SUCCESS) {
+                ESP_LOGE(BLE_TAG, "ext scan rsp data set failed, status %d", param->scan_rsp_set.status);
+            } else {
+                adv_config_done &= (~SCAN_RSP_CONFIG_FLAG);
+                start_ext_advertising();
+            }
+            break;
+
+        case ESP_GAP_BLE_EXT_ADV_START_COMPLETE_EVT:
+            if (param->ext_adv_start.status != ESP_BT_STATUS_SUCCESS) {
+                ESP_LOGE(BLE_TAG, "ext advertising start failed, status %d", param->ext_adv_start.status);
+            } else {
+                ESP_LOGI(BLE_TAG, "ext advertising started");
+            }
+            break;
+
+        case ESP_GAP_BLE_EXT_ADV_STOP_COMPLETE_EVT:
+            if (param->ext_adv_stop.status != ESP_BT_STATUS_SUCCESS) {
+                ESP_LOGE(BLE_TAG, "ext advertising stop failed, status %d", param->ext_adv_stop.status);
+            } else {
+                ESP_LOGI(BLE_TAG, "ext advertising stopped");
+            }
+            break;
+
         case ESP_GAP_BLE_UPDATE_CONN_PARAMS_EVT:
             ESP_LOGI(BLE_TAG, "update connection params status = %d, min_int = %d, max_int = %d,conn_int = %d,latency = %d, timeout = %d",
-                  param->update_conn_params.status, // 更新连接状态
-                  param->update_conn_params.min_int, // 最小连接间隔
-                  param->update_conn_params.max_int, // 最大连接间隔
-                  param->update_conn_params.conn_int, // 当前连接间隔
-                  param->update_conn_params.latency, // 延迟
-                  param->update_conn_params.timeout); // 超时
+                  param->update_conn_params.status,
+                  param->update_conn_params.min_int,
+                  param->update_conn_params.max_int,
+                  param->update_conn_params.conn_int,
+                  param->update_conn_params.latency,
+                  param->update_conn_params.timeout);
             break;
-        
+
         default:
-            break; // 其他事件不处理
+            break;
     }
 }
 
@@ -242,42 +283,16 @@ void gatts_profile_event_handler(esp_gatts_cb_event_t event, esp_gatt_if_t gatts
     switch (event) {
         // 处理注册事件，ESP_GATTS_REG_EVT
         case ESP_GATTS_REG_EVT:{
-            // 设置设备名称
             esp_err_t set_dev_name_ret = esp_ble_gap_set_device_name(SAMPLE_DEVICE_NAME);
             if (set_dev_name_ret){
                 ESP_LOGE(BLE_TAG, "set device name failed, error code = %x", set_dev_name_ret);
             }
 
-    #ifdef CONFIG_SET_RAW_ADV_DATA
-            // 配置原始广告数据
-            esp_err_t raw_adv_ret = esp_ble_gap_config_adv_data_raw(raw_adv_data, sizeof(raw_adv_data));
-            if (raw_adv_ret){
-                ESP_LOGE(BLE_TAG, "config raw adv data failed, error code = %x ", raw_adv_ret);
+            esp_err_t ext_adv_ret = esp_ble_gap_ext_adv_set_params(BLE_EXT_ADV_HANDLE, &ext_adv_params);
+            if (ext_adv_ret){
+                ESP_LOGE(BLE_TAG, "set ext adv params failed, error code = %x", ext_adv_ret);
             }
-            adv_config_done |= ADV_CONFIG_FLAG;  // 设置广告数据配置完成标志
 
-            // 配置扫描响应数据
-            esp_err_t raw_scan_ret = esp_ble_gap_config_scan_rsp_data_raw(raw_scan_rsp_data, sizeof(raw_scan_rsp_data));
-            if (raw_scan_ret){
-                ESP_LOGE(BLE_TAG, "config raw scan rsp data failed, error code = %x", raw_scan_ret);
-            }
-            adv_config_done |= SCAN_RSP_CONFIG_FLAG;  // 设置扫描响应数据配置完成标志
-    // #else
-    //         //config adv data
-    //         esp_err_t ret = esp_ble_gap_config_adv_data(&adv_data);
-    //         if (ret){
-    //             ESP_LOGE(BLE_TAG, "config adv data failed, error code = %x", ret);
-    //         }
-    //         adv_config_done |= ADV_CONFIG_FLAG;
-    //         //config scan response data
-    //         ret = esp_ble_gap_config_adv_data(&scan_rsp_data);
-    //         if (ret){
-    //             ESP_LOGE(BLE_TAG, "config scan response data failed, error code = %x", ret);
-    //         }
-    //         adv_config_done |= SCAN_RSP_CONFIG_FLAG;
-    #endif
-
-            // 创建 GATT 属性表
             esp_err_t create_attr_ret = esp_ble_gatts_create_attr_tab(gatt_db, gatts_if, HRS_IDX_NB, SVC_INST_ID);
             if (create_attr_ret){
                 ESP_LOGE(BLE_TAG, "create attr table failed, error code = %x", create_attr_ret);
@@ -390,7 +405,7 @@ void gatts_profile_event_handler(esp_gatts_cb_event_t event, esp_gatt_if_t gatts
         case ESP_GATTS_DISCONNECT_EVT:
             ESP_LOGI(BLE_TAG, "ESP_GATTS_DISCONNECT_EVT, reason = 0x%x", param->disconnect.reason);
             // 重新开始广告
-            esp_ble_gap_start_advertising(&adv_params);
+            start_ext_advertising();
             connected=0;
         break;
 
