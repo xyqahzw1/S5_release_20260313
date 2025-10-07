@@ -57,12 +57,12 @@ TaskHandle_t *pTask3 = NULL;
 TaskHandle_t *pTask4 = NULL;
 
 // ----------------------------- 设置一些全局信号变量 ------------------------
-bool contact_detect_running = 0; // 信号量：接触压力检测在运行中；
-bool getval_running = 0;         // 信号量；正式采集正在运行中；
+volatile bool contact_detect_running = 0; // 信号量：接触压力检测在运行中；
+volatile bool getval_running = 0;         // 信号量；正式采集正在运行中；
 bool notify_flag = false;
-bool ble_working = 0;            // 信号量：蓝牙正在工作；
-int switch_state = 0;            // 信号量：单纯用来描述按钮是否按下；
-int contact_state = 0;           // 0表示接触弱，1表示接触中，2表示接触强；
+bool ble_working = 0;                     // 信号量：蓝牙正在工作；
+volatile int switch_state = 0;            // 信号量：单纯用来描述按钮是否按下；
+volatile int contact_state = 0;           // 0表示接触弱，1表示接触中，2表示接触强；
 
 
 // ----------------------------- 定义一次数据任务的起始包和结束包 -------------
@@ -123,8 +123,8 @@ static void get_val(void *arg)
             {
                 ESP_LOGW(APPMAIN_TAG, "sample queue full");
             }
-            ESP_LOGI(APPMAIN_TAG, "queued frames: %u",
-                     (unsigned)uxQueueMessagesWaiting(g_sample_queue));
+            //ESP_LOGI(APPMAIN_TAG, "queued frames: %u",
+            //        (unsigned)uxQueueMessagesWaiting(g_sample_queue));
         }
         vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(8));
     }
@@ -195,8 +195,18 @@ static void ble_tx_task(void *arg)
                     sizeof(accmu_frame.payload),
                     accmu_frame.payload,
                     false);
-                ESP_LOGI(APPMAIN_TAG, "QUEUED frames: %u",
-                         (unsigned)uxQueueMessagesWaiting(g_sample_queue));
+                //ESP_LOGI(APPMAIN_TAG, "QUEUED frames: %u",
+                //         (unsigned)uxQueueMessagesWaiting(g_sample_queue));
+            }
+
+            // 如果发生拥堵就将数据逐条返回。
+            if (ret == ESP_GATT_CONGESTED || ret == ESP_GATT_BUSY) {
+                for (int i = BLE_ACCMU_ITEMS-1; i>=0; i--){
+                    memcpy(frame.payload, &(accmu_frame.payload[i * SINGLE_FRAME_LEN]), SINGLE_FRAME_LEN);
+                    xQueueSendToFront(g_sample_queue, &frame, 0);
+                }
+                vTaskDelay(pdMS_TO_TICKS(BLE_RETRY_DELAY_MS));
+                continue;
             }
         }
         else{                                                                          // 数据本身量不够，而且也不堆积了，那就只能一条一条发了；
@@ -228,16 +238,18 @@ static void ble_tx_task(void *arg)
                     SINGLE_FRAME_LEN,
                     frame.payload,
                     false);
-                ESP_LOGI(APPMAIN_TAG, "QUEUED frames: %u",
-                         (unsigned)uxQueueMessagesWaiting(g_sample_queue));
+                //ESP_LOGI(APPMAIN_TAG, "QUEUED frames: %u",
+                //         (unsigned)uxQueueMessagesWaiting(g_sample_queue));
+            }
+
+            // 如果发生拥堵就把本条数据返回；
+            if (ret == ESP_GATT_CONGESTED || ret == ESP_GATT_BUSY) {
+                xQueueSendToFront(g_sample_queue, &frame, 0);
+                vTaskDelay(pdMS_TO_TICKS(BLE_RETRY_DELAY_MS));
+                continue;
             }
         }
-
-        if (ret == ESP_GATT_CONGESTED || ret == ESP_GATT_BUSY) {
-            xQueueSendToFront(g_sample_queue, &frame, 0);
-            vTaskDelay(pdMS_TO_TICKS(BLE_RETRY_DELAY_MS));
-            continue;
-        }
+        
 
         if (ret != ESP_OK && ret != ESP_ERR_INVALID_STATE) {
             ESP_LOGE(APPMAIN_TAG, "BLE send failed: %s", esp_err_to_name(ret));
