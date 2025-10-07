@@ -1,15 +1,15 @@
 #include "freertos/FreeRTOS.h" // 引入FreeRTOS；
 #include "freertos/task.h"
 #include "freertos/event_groups.h"
-#include "freertos/queue.h" // 引入FreeRTOS队列；
-#include "esp_system.h"     // 引入ESP系统；
+#include "freertos/queue.h"    // 引入FreeRTOS队列；
+#include "esp_system.h"        // 引入ESP系统；
 #include "esp_log.h"
 #include "nvs_flash.h"
 #include "esp_bt.h"
 
-#include "esp_gap_ble_api.h" // 引入低功耗蓝牙API；
+#include "esp_gap_ble_api.h"  // 引入低功耗蓝牙API；
 #include "esp_gatts_api.h"
-#include "esp_gatt_defs.h" // 引入ESP Gatt的定义；
+#include "esp_gatt_defs.h"    // 引入ESP Gatt的定义；
 #include "esp_bt_main.h"
 #include "gatts_table_creat_demo.h"
 #include "mybluetooth.h"
@@ -35,6 +35,10 @@
 #define BLE_ACCMU_ITEMS 5   // 5帧放在一起形成一个大包；
 #define SINGLE_FRAME_LEN 13 // 单条数据的长度；
 
+#ifndef MIN
+#define MIN(a, b) (((a) < (b)) ? (a) : (b))
+#endif
+
 typedef struct
 {
     uint8_t payload[SINGLE_FRAME_LEN];
@@ -55,9 +59,11 @@ TaskHandle_t *pTask4 = NULL;
 // ----------------------------- 设置一些全局信号变量 ------------------------
 bool contact_detect_running = 0; // 信号量：接触压力检测在运行中；
 bool getval_running = 0;         // 信号量；正式采集正在运行中；
+bool notify_flag = false;
 bool ble_working = 0;            // 信号量：蓝牙正在工作；
 int switch_state = 0;            // 信号量：单纯用来描述按钮是否按下；
 int contact_state = 0;           // 0表示接触弱，1表示接触中，2表示接触强；
+
 
 // ----------------------------- 定义一次数据任务的起始包和结束包 -------------
 uint8_t start_buf[13] = {0xFF, 0, 0, 0xFA, 0, 0, 0xFA, 0, 0, 0xFA, 0, 0, 0xFE};
@@ -67,6 +73,7 @@ int ledBarLength = 0;               // 定义手柄bar的显示范围；
 uint16_t send_count = 0;            // 发送数据计数器；
 uint32_t threshold = 1000;          // 修改这个值以判断触摸传感器有没有接触到皮肤；
 uint32_t pressureHX711BaseLine = 0; // 用于校准压力传感器的示数；
+uint16_t heart_rate_handle_table[HRS_IDX_NB];  // 放置一个表用于存储的蓝牙参数；
 
 // ----------------------------- RTOS任务：进行AD采样 ------------------------
 static void get_val(void *arg)
@@ -161,29 +168,46 @@ static void ble_tx_task(void *arg)
                 memcpy(&(accmu_frame.payload[i * SINGLE_FRAME_LEN]), frame.payload, SINGLE_FRAME_LEN);
             }
 
-            ret = esp_ble_gatts_set_attr_value(profile_handle_table[IDX_CHAR_VAL_A],
+            /*ret = esp_ble_gatts_set_attr_value(profile_handle_table[IDX_CHAR_VAL_A],
                                                          BLE_ACCMU_ITEMS * SINGLE_FRAME_LEN,
                                                          accmu_frame.payload);
+            */
+            ret = esp_ble_gatts_set_attr_value(
+                heart_rate_handle_table[IDX_CHAR_VAL_A],
+                sizeof(accmu_frame.payload),
+                accmu_frame.payload);
 
             if (ret != ESP_OK)
             {ESP_LOGW(APPMAIN_TAG, "notify ret=%s", esp_err_to_name(ret));}
 
             if (ret == ESP_OK && connected)
             {
-                ret = esp_ble_gatts_send_indicate(
+                /*ret = esp_ble_gatts_send_indicate(
                     heart_rate_profile_tab[0].gatts_if,
                     heart_rate_profile_tab[0].conn_id,
                     profile_handle_table[IDX_CHAR_VAL_A],
                     SINGLE_FRAME_LEN * BLE_ACCMU_ITEMS, accmu_frame.payload, false);
+                */
+                ret = esp_ble_gatts_send_indicate(
+                    heart_rate_profile_tab[0].gatts_if,
+                    heart_rate_profile_tab[0].conn_id,
+                    heart_rate_handle_table[IDX_CHAR_VAL_A],
+                    sizeof(accmu_frame.payload),
+                    accmu_frame.payload,
+                    false);
                 ESP_LOGI(APPMAIN_TAG, "QUEUED frames: %u",
                          (unsigned)uxQueueMessagesWaiting(g_sample_queue));
             }
         }
         else{                                                                          // 数据本身量不够，而且也不堆积了，那就只能一条一条发了；
             xQueueReceive(g_sample_queue, &frame, portMAX_DELAY);
-            ret = esp_ble_gatts_set_attr_value(profile_handle_table[IDX_CHAR_VAL_A],
+            /*ret = esp_ble_gatts_set_attr_value(profile_handle_table[IDX_CHAR_VAL_A],
                                                SINGLE_FRAME_LEN,
-                                               frame.payload);
+                                               frame.payload);*/
+            ret = esp_ble_gatts_set_attr_value(
+                heart_rate_handle_table[IDX_CHAR_VAL_A],
+                SINGLE_FRAME_LEN,
+                frame.payload);
 
             if (ret != ESP_OK)
             {
@@ -192,11 +216,18 @@ static void ble_tx_task(void *arg)
 
             if (ret == ESP_OK && connected)
             {
-                ret = esp_ble_gatts_send_indicate(
+                /*ret = esp_ble_gatts_send_indicate(
                     heart_rate_profile_tab[0].gatts_if,
                     heart_rate_profile_tab[0].conn_id,
                     profile_handle_table[IDX_CHAR_VAL_A],
-                    SINGLE_FRAME_LEN, frame.payload, false);
+                    SINGLE_FRAME_LEN, frame.payload, false);*/
+                ret = esp_ble_gatts_send_indicate(
+                    heart_rate_profile_tab[0].gatts_if,
+                    heart_rate_profile_tab[0].conn_id,
+                    heart_rate_handle_table[IDX_CHAR_VAL_A],
+                    SINGLE_FRAME_LEN,
+                    frame.payload,
+                    false);
                 ESP_LOGI(APPMAIN_TAG, "QUEUED frames: %u",
                          (unsigned)uxQueueMessagesWaiting(g_sample_queue));
             }
@@ -321,9 +352,6 @@ void app_main(void)
                 contact_detect_running = 1;
                 ESP_LOGI("BUTTON", "pressed");
                 getPressureHX711BaseLine(); // 按按钮的时候读取称重传感器的值用于校正, 0位置强行对齐到49152。
-                esp_ble_gatts_set_attr_value(profile_handle_table[IDX_CHAR_VAL_A], 1, (const uint8_t *)start_buf);
-                esp_ble_gatts_send_indicate(heart_rate_profile_tab[0].gatts_if, heart_rate_profile_tab[0].conn_id,
-                                            profile_handle_table[IDX_CHAR_VAL_A], sizeof(start_buf), start_buf, false);
                 
                 // 将采集数据开始包压入栈；
                 sample_frame_t frame;
@@ -353,7 +381,7 @@ void app_main(void)
                 }
                 send_count = 0;
                 TickType_t xLastWakeTime = xTaskGetTickCount();
-                getval_running = 1;
+                getval_running = 1;notify_flag = 1;
                 vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(1000));
                 xLastWakeTime = xTaskGetTickCount();
                 relay_control(1, 0);
@@ -364,7 +392,7 @@ void app_main(void)
                 extract2();
                 vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(3000));
                 relay_control(2, 1);
-                getval_running = 0;
+                getval_running = 0;notify_flag = 0;
 
                 // 将结束包压入栈中。
                 memcpy(frame.payload, end_buf, SINGLE_FRAME_LEN);
