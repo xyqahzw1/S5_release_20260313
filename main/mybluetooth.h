@@ -40,7 +40,7 @@ extern  prepare_type_env_t prepare_write_env;//
 extern uint16_t heart_rate_handle_table[HRS_IDX_NB];
 
 extern bool notify_flag;
-extern uint16_t send_count;
+extern volatile uint16_t send_count;
 
 extern uint8_t raw_adv_data[];
 extern uint8_t raw_scan_rsp_data[];

@@ -68,9 +68,11 @@ volatile int contact_state = 0;           // 0表示接触弱，1表示接触中
 // ----------------------------- 定义一次数据任务的起始包和结束包 -------------
 uint8_t start_buf[SINGLE_FRAME_LEN] = {0xFF, 0, 0, 0xFA, 0, 0, 0xFA, 0, 0, 0xFA, 0, 0, 0xFE};
 uint8_t end_buf[SINGLE_FRAME_LEN] = {0xFF, 0, 0,  0xFC, 0, 0,  0xFC, 0, 0,  0xFC, 0, 0, 0xFE};
+//uint8_t inter_buf[SINGLE_FRAME_LEN] = {0xFF, 0, 1,  0xFB, 0, 1,  0xFB, 0, 1, 0xFB, 0, 0, 0xFE};  // 只有条目序号是0，其他AD值都设为1。避免包头包尾部影响。
 
 int ledBarLength = 0;               // 定义手柄bar的显示范围；
-uint16_t send_count = 0;            // 发送数据计数器；
+volatile uint16_t send_count = 0;            // 发送数据计数器；
+static volatile bool reset_send_count_request = false; // 请求重置发送计数
 uint32_t threshold = 1000;          // 修改这个值以判断触摸传感器有没有接触到皮肤；
 uint32_t pressureHX711BaseLine = 0; // 用于校准压力传感器的示数；
 uint16_t heart_rate_handle_table[HRS_IDX_NB];  // 放置一个表用于存储的蓝牙参数；
@@ -95,6 +97,12 @@ static void get_val(void *arg)
         xLastWakeTime = xTaskGetTickCount();
         if (getval_running == true)
         {
+            if (reset_send_count_request)
+            {
+                reset_send_count_request = false;
+                // xQueueReset(g_sample_queue);
+                send_count = 0;
+            }
             bump_temp = ADS1115_ReadVoltage(3);
             frame.payload[1] = (bump_temp >> 8) & 255;
             frame.payload[2] = bump_temp & 255; // 两个字节用来描述气泵的压力；
@@ -123,6 +131,7 @@ static void get_val(void *arg)
             {
                 ESP_LOGW(APPMAIN_TAG, "sample queue full");
             }
+            //ESP_LOGI(APPMAIN_TAG, "ID:%u", send_count);
             //ESP_LOGI(APPMAIN_TAG, "queued frames: %u",
             //        (unsigned)uxQueueMessagesWaiting(g_sample_queue));
         }
@@ -396,15 +405,20 @@ void app_main(void)
                 getval_running = 1;notify_flag = 1;
                 vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(1000));
                 xLastWakeTime = xTaskGetTickCount();
+                
                 relay_control(1, 0);
+                reset_send_count_request = true;
                 vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(3000));
                 xLastWakeTime = xTaskGetTickCount();
+                
                 relay_control(1, 1);
                 relay_control(2, 0);
+                reset_send_count_request = true;
                 extract2();
+
                 vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(3000));
-                relay_control(2, 1);
                 getval_running = 0;notify_flag = 0;
+                relay_control(2, 1);
 
                 // 将结束包压入栈中。
                 vTaskDelay(pdMS_TO_TICKS(40));
