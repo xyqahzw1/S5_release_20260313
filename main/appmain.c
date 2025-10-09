@@ -83,9 +83,9 @@ static void get_val(void *arg)
     // 包头+1个气压传感器数值+光学位移传感器数值+接触压力传感器数值+数据发送次数+包尾
     frame.payload[0] = 0xFF;
     frame.payload[3] = 0xFB;
-    //frame.payload[6] = 0xFB;
-    //frame.payload[9] = 0xFB;
-    frame.payload[9] = 0xFE;
+    frame.payload[6] = 0xFB;
+    frame.payload[9] = 0xFB;
+    frame.payload[12] = 0xFE;
 
     uint16_t temp = 0;
     TickType_t xLastWakeTime;
@@ -95,20 +95,17 @@ static void get_val(void *arg)
         xLastWakeTime = xTaskGetTickCount();
         if (getval_running == true)
         {
-            frame.payload[1] = (send_count >> 8) & 255;
-            frame.payload[2] = send_count & 255;
-
             bump_temp = ADS1115_ReadVoltage(3);
-            frame.payload[4] = (bump_temp >> 8) & 255;
-            frame.payload[5] = bump_temp & 255; // 两个字节用来描述气泵的压力；
+            frame.payload[1] = (bump_temp >> 8) & 255;
+            frame.payload[2] = bump_temp & 255; // 两个字节用来描述气泵的压力；
 
             temp = ADS1115_ReadVoltage(0);
-            frame.payload[6] = (temp >> 8) & 255;
-            frame.payload[7] = temp & 255; // 两个字节用来描述光学传感器的位置；
+            frame.payload[4] = (temp >> 8) & 255;
+            frame.payload[5] = temp & 255; // 两个字节用来描述光学传感器的位置；
 
             uint16_t contactPressureADVal = getContactPressureAD();
-            frame.payload[8] = (contactPressureADVal >> 8) & 255;
-            frame.payload[9] = contactPressureADVal & 255; // 两个字节用来描述接触传感器的压力；
+            frame.payload[7] = (contactPressureADVal >> 8) & 255;
+            frame.payload[8] = contactPressureADVal & 255; // 两个字节用来描述接触传感器的压力；
 
             frame.payload[10] = (send_count >> 8) & 255;
             frame.payload[11] = send_count & 255; // 将发送次数作为两个字节进行发送。
