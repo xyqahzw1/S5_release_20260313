@@ -76,6 +76,7 @@ static volatile bool reset_send_count_request = false; // 请求重置发送计�
 uint32_t threshold = 1000;          // 修改这个值以判断触摸传感器有没有接触到皮肤；
 uint32_t pressureHX711BaseLine = 0; // 用于校准压力传感器的示数；
 uint16_t heart_rate_handle_table[HRS_IDX_NB];  // 放置一个表用于存储的蓝牙参数；
+uint16_t contactPressureADVal;      // get_val中用于采集接触压力传感的数值；
 
 // ----------------------------- RTOS任务：进行AD采样 ------------------------
 static void get_val(void *arg)
@@ -103,6 +104,7 @@ static void get_val(void *arg)
                 // xQueueReset(g_sample_queue);
                 send_count = 0;
             }
+            
             bump_temp = ADS1115_ReadVoltage(3);
             frame.payload[1] = (bump_temp >> 8) & 255;
             frame.payload[2] = bump_temp & 255; // 两个字节用来描述气泵的压力；
@@ -111,12 +113,17 @@ static void get_val(void *arg)
             frame.payload[4] = (temp >> 8) & 255;
             frame.payload[5] = temp & 255; // 两个字节用来描述光学传感器的位置；
 
-            uint16_t contactPressureADVal = getContactPressureAD();
+            if(send_count & 1u == 0){
+                contactPressureADVal = getContactPressureAD();
+                ESP_LOGI("HX711G", "%u", contactPressureADVal);
+            }   
+
             frame.payload[7] = (contactPressureADVal >> 8) & 255;
             frame.payload[8] = contactPressureADVal & 255; // 两个字节用来描述接触传感器的压力；
 
             frame.payload[10] = (send_count >> 8) & 255;
             frame.payload[11] = send_count & 255; // 将发送次数作为两个字节进行发送。
+            
 
             // 发送数据
             /*
@@ -293,14 +300,16 @@ void contact_detection(void *pvParam)
             vTaskDelayUntil(&xLastWakeTime, xBlinkInterval);
             continue;
         }
-        uint16_t pressure = getContactPressureAD();
+        
+        if(!getval_running)
+            contactPressureADVal = getContactPressureAD();
 
-        ESP_LOGI("HX711", "%u", pressure);
+        ESP_LOGI("HX711C", "%u", contactPressureADVal);
 
-        ledBarLength = MIN(127, 127 * (pressure) / (70000));
-        if (pressure > pressureBaseLineADLowLimit && pressure <= pressureBaseLineADHighLimit)
+        ledBarLength = MIN(127, 127 * (contactPressureADVal) / (70000));
+        if (contactPressureADVal > pressureBaseLineADLowLimit && contactPressureADVal <= pressureBaseLineADHighLimit)
             {contact_state = 1;} // 代表接触压力处在合适的状态;
-        else if (pressure <= pressureBaseLineADLowLimit)
+        else if (contactPressureADVal <= pressureBaseLineADLowLimit)
             {contact_state = 2;} // 代表接触压力过大;
         else{contact_state = 0;} // 代表接触压力过小;
         vTaskDelayUntil(&xLastWakeTime, xBlinkInterval);
@@ -414,7 +423,7 @@ void app_main(void)
                 relay_control(1, 1);
                 relay_control(2, 0);
                 reset_send_count_request = true;
-                extract2();
+                // extract2();
 
                 vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(3000));
                 getval_running = 0;notify_flag = 0;
