@@ -4,6 +4,7 @@
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "mydelay.h"
+#include <stdbool.h>
 
 #define HX711_TAG "HX711"
 
@@ -13,12 +14,12 @@
 
 extern uint32_t ref_num;//初始值
 extern uint32_t calibration;//校正系数，用于将电桥输出的电压映射到质量
-void HX711_init();
-uint32_t HX711_Read();
-uint16_t getContactPressureAD();
-void getPressureHX711BaseLine();
-uint32_t getContactPressureUint32T();       // 专门验证传感器数据范围的函数；
+void HX711_init(void);
+bool HX711_Read(uint32_t *out_value);
+bool getContactPressureAD(uint16_t *out_value);
+bool getPressureHX711BaseLine(uint32_t *out_value);
+bool getContactPressureUint32T(uint32_t *out_value);       // 专门验证传感器数据范围的函数；
 void set_cali(uint32_t num);
-void set_zero();
-void show_cali();
+bool set_zero(void);
+void show_cali(void);
 #endif

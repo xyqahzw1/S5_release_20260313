@@ -121,7 +121,12 @@ static void get_val(void *arg)
             frame.payload[5] = temp & 255; // 两个字节用来描述光学传感器的位置；
 
             if((send_count & 1u) == 0){
-                contactPressureADVal = getContactPressureAD();
+                uint16_t pressure_sample = 0;
+                if (getContactPressureAD(&pressure_sample)) {
+                    contactPressureADVal = pressure_sample;
+                } else {
+                    ESP_LOGW(APPMAIN_TAG, "HX711 read timeout during sampling; reusing last contact pressure");
+                }
                 // ESP_LOGI("HX711G", "%u", contactPressureADVal);
             }   
 
@@ -308,8 +313,16 @@ void contact_detection(void *pvParam)
             continue;
         }
         
-        if(!getval_running)
-            contactPressureADVal = getContactPressureAD();
+        if(!getval_running){
+            uint16_t pressure_sample = 0;
+            if (getContactPressureAD(&pressure_sample)) {
+                contactPressureADVal = pressure_sample;
+            } else {
+                ESP_LOGW(APPMAIN_TAG, "HX711 read timeout during contact detection");
+                vTaskDelayUntil(&xLastWakeTime, xBlinkInterval);
+                continue;
+            }
+        }
 
         // ESP_LOGI("HX711C", "%u", contactPressureADVal);
 
@@ -468,7 +481,12 @@ void app_main(void)
         
         hall_switch_state = gpio_get_level(HALL_SWITCH_GPIO);
         if(hall_switch_state == 0){
-            queue_push(HX711_Read(), pdMS_TO_TICKS(2));
+            uint32_t raw_contact = 0;
+            if (getContactPressureUint32T(&raw_contact)) {
+                queue_push(raw_contact, pdMS_TO_TICKS(2));
+            } else {
+                ESP_LOGW(APPMAIN_TAG, "HX711 read timeout while refreshing contact baseline");
+            }
             extract_ready = 0;
             // ESP_LOGI(APPMAIN_TAG, "queuelen:%u", queue_count());
             // ESP_LOGI(APPMAIN_TAG, "curContact:%" PRIu32, queue_median());
