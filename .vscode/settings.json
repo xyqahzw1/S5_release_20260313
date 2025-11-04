@@ -1,10 +1,12 @@
 {
   "C_Cpp.intelliSenseEngine": "default",
-  "idf.portWin": "COM5",
+  "idf.portWin": "COM6",
   "idf.flashType": "UART",
   "files.associations": {
     "esp_log.h": "c",
     "esp_bt_main.h": "c",
-    "mybluetooth.h": "c"
+    "mybluetooth.h": "c",
+    "oled.h": "c",
+    "bump.h": "c"
   }
 }

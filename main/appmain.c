@@ -15,6 +15,8 @@
 #include "mybluetooth.h"
 
 #include <stdio.h>
+#include <string.h>
+#include <inttypes.h>
 #include "driver/i2c.h" // 引入I2C通信协议；
 
 #include "HX711.h"
@@ -24,11 +26,13 @@
 #include "bump.h"
 #include "OLED.h"
 #include "mydelay.h"
+#include "Uint32DataQueue.h"
 
 #define APPMAIN_TAG "MAIN"
 #define SWITCH_GPIO 40
+#define HALL_SWITCH_GPIO 11
 
-//----------------------------  设置一些蓝牙相关参数 ------------------------
+//----------------------------  设置一些蓝牙相关参数 ---------------------------
 #define SAMPLE_QUEUE_LEN 1024 // 根据能接受的缓冲长度调整;
 #define BLE_TX_INTERVAL_MS 50 // 每 50ms 发送一个大包，可按需调整;
 #define BLE_RETRY_DELAY_MS 10
@@ -63,6 +67,8 @@ bool notify_flag = false;
 bool ble_working = 0;                     // 信号量：蓝牙正在工作；
 volatile int switch_state = 0;            // 信号量：单纯用来描述按钮是否按下；
 volatile int contact_state = 0;           // 0表示接触弱，1表示接触中，2表示接触强；
+volatile int hall_switch_state = 0;       // 信号量：表示手柄是否安放在手柄托中；
+volatile int extract_ready = 0;           // 信号量，为1表示刚刚充完气；
 
 
 // ----------------------------- 定义一次数据任务的起始包和结束包 -------------
@@ -70,13 +76,14 @@ uint8_t start_buf[SINGLE_FRAME_LEN] = {0xFF, 0, 0, 0xFA, 0, 0, 0xFA, 0, 0, 0xFA,
 uint8_t end_buf[SINGLE_FRAME_LEN] = {0xFF, 0, 0,  0xFC, 0, 0,  0xFC, 0, 0,  0xFC, 0, 0, 0xFE};
 //uint8_t inter_buf[SINGLE_FRAME_LEN] = {0xFF, 0, 1,  0xFB, 0, 1,  0xFB, 0, 1, 0xFB, 0, 0, 0xFE};  // 只有条目序号是0，其他AD值都设为1。避免包头包尾部影响。
 
-int ledBarLength = 0;               // 定义手柄bar的显示范围；
-volatile uint16_t send_count = 0;            // 发送数据计数器；
+int ledBarLength = 0;                                  // 定义手柄bar的显示范围；
+volatile uint16_t send_count = 0;                      // 发送数据计数器；
 static volatile bool reset_send_count_request = false; // 请求重置发送计数
-uint32_t threshold = 1000;          // 修改这个值以判断触摸传感器有没有接触到皮肤；
-uint32_t pressureHX711BaseLine = 0; // 用于校准压力传感器的示数；
-uint16_t heart_rate_handle_table[HRS_IDX_NB];  // 放置一个表用于存储的蓝牙参数；
-uint16_t contactPressureADVal;      // get_val中用于采集接触压力传感的数值；
+uint32_t threshold = 1000;                             // 修改这个值以判断触摸传感器有没有接触到皮肤；
+uint32_t pressureHX711BaseLine = 0;                    // 用于校准压力传感器的示数；
+uint16_t heart_rate_handle_table[HRS_IDX_NB];          // 放置一个表用于存储的蓝牙参数；
+uint16_t contactPressureADVal;                         // get_val中用于采集接触压力传感的数值；
+int extractLoopCount = 0;                              // 循环计数器。每10次Loop就弹出一个压力传感值;
 
 // ----------------------------- RTOS任务：进行AD采样 ------------------------
 static void get_val(void *arg)
@@ -113,9 +120,9 @@ static void get_val(void *arg)
             frame.payload[4] = (temp >> 8) & 255;
             frame.payload[5] = temp & 255; // 两个字节用来描述光学传感器的位置；
 
-            if(send_count & 1u == 0){
+            if((send_count & 1u) == 0){
                 contactPressureADVal = getContactPressureAD();
-                ESP_LOGI("HX711G", "%u", contactPressureADVal);
+                // ESP_LOGI("HX711G", "%u", contactPressureADVal);
             }   
 
             frame.payload[7] = (contactPressureADVal >> 8) & 255;
@@ -284,8 +291,8 @@ void contact_detection(void *pvParam)
     const TickType_t xBlinkInterval = pdMS_TO_TICKS(100);
 
     uint16_t const pressureBaseLineADVal = 49152;
-    uint16_t const pressureBaseLineADLowLimit = pressureBaseLineADVal - 16000;  // 低于下限就是压得太深的情况，3000是目前给定的阈值，可以修改；
-    uint16_t const pressureBaseLineADHighLimit = pressureBaseLineADVal - 12000; // 高于上限就是压得太浅的情况，1000是目前给定的阈值，可以修改；
+    uint16_t const pressureBaseLineADLowLimit = pressureBaseLineADVal - 16000;  // 低于下限就是压得太深的情况，16000是目前给定的阈值，可以修改；
+    uint16_t const pressureBaseLineADHighLimit = pressureBaseLineADVal - 12000; // 高于上限就是压得太浅的情况，12000是目前给定的阈值，可以修改；
 
     OLED_DrawLine(127 * pressureBaseLineADLowLimit / 70000, 2);
     OLED_DrawLine(127 * pressureBaseLineADHighLimit / 70000, 2);
@@ -304,7 +311,7 @@ void contact_detection(void *pvParam)
         if(!getval_running)
             contactPressureADVal = getContactPressureAD();
 
-        ESP_LOGI("HX711C", "%u", contactPressureADVal);
+        // ESP_LOGI("HX711C", "%u", contactPressureADVal);
 
         ledBarLength = MIN(127, 127 * (contactPressureADVal) / (70000));
         if (contactPressureADVal > pressureBaseLineADLowLimit && contactPressureADVal <= pressureBaseLineADHighLimit)
@@ -325,6 +332,14 @@ void init()
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE};
     gpio_config(&io_conf);
+
+    gpio_config_t io_conf2 = {
+        .pin_bit_mask = (1ULL << HALL_SWITCH_GPIO),
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE};
+    gpio_config(&io_conf2);
 }
 
 void app_main(void)
@@ -364,25 +379,34 @@ void app_main(void)
     g_sample_queue = xQueueCreate(SAMPLE_QUEUE_LEN, sizeof(sample_frame_t));
     configASSERT(g_sample_queue);
 
+    // 创建用于存储接触压力的数据队列；
+    queue_init();
+
     // 创建数据发送任务
     xTaskCreate(contact_detection, "contact_detection", 8192, NULL, 5, pTask1);
     xTaskCreate(ledBar_control_task, "led_control", 8192, NULL, 5, pTask2);
     xTaskCreate(get_val, "get_val", 8192, NULL, 10, pTask3);
     xTaskCreate(ble_tx_task, "ble_tx", 8192, NULL, 6, pTask4);
 
-    ESP_LOGE("1", "1");
+    // ESP_LOGE("1", "1");
     while (1)
     {
+        if(!extract_ready){goto task_end;}      // 压力没有到达合适位置，不合格；
+        if(queue_count() <= 3){goto task_end;}    // 压力校正值没有累计足够的数据，不合格；
+
         switch_state = gpio_get_level(SWITCH_GPIO);
         if (switch_state == 0)
         {
             delay_ms(20);
+            switch_state = gpio_get_level(SWITCH_GPIO);
             if (switch_state == 0)
             {
                 contact_detect_running = 1;
                 ESP_LOGI("BUTTON", "pressed");
-                getPressureHX711BaseLine(); // 按按钮的时候读取称重传感器的值用于校正, 0位置强行对齐到49152。
-                
+                // getPressureHX711BaseLine(); // 按按钮的时候读取称重传感器的值用于校正, 0位置强行对齐到49152。
+                // pressureHX711BaseLine = queue_average();
+                pressureHX711BaseLine = queue_median();
+
                 // 将采集数据开始包压入栈；
                 sample_frame_t frame;
                 memcpy(frame.payload, start_buf, SINGLE_FRAME_LEN);
@@ -441,6 +465,22 @@ void app_main(void)
         vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(500));
         relay_control(1, 1);
         relay_control(2, 1);
-        extract();
+        
+        hall_switch_state = gpio_get_level(HALL_SWITCH_GPIO);
+        if(hall_switch_state == 0){
+            queue_push(HX711_Read(), pdMS_TO_TICKS(2));
+            extract_ready = 0;
+            // ESP_LOGI(APPMAIN_TAG, "queuelen:%u", queue_count());
+            // ESP_LOGI(APPMAIN_TAG, "curContact:%" PRIu32, queue_median());
+        }
+        else{
+            extract();
+            extract_ready = 1;
+            extractLoopCount ++;
+            if(extractLoopCount == 10){
+                queue_drop_oldest(pdMS_TO_TICKS(2));
+                extractLoopCount = 0;
+            }
+        }
     }
 }
