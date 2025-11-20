@@ -298,9 +298,12 @@ void contact_detection(void *pvParam)
     uint16_t const pressureBaseLineADVal = 49152;
     uint16_t const pressureBaseLineADLowLimit = pressureBaseLineADVal - 16000;  // 低于下限就是压得太深的情况，16000是目前给定的阈值，可以修改；
     uint16_t const pressureBaseLineADHighLimit = pressureBaseLineADVal - 12000; // 高于上限就是压得太浅的情况，12000是目前给定的阈值，可以修改；
+    int const gainFactor1 = 127;
+    int const gainFactor2 = 70000;
 
-    OLED_DrawLine(127 * pressureBaseLineADLowLimit / 70000, 2);
-    OLED_DrawLine(127 * pressureBaseLineADHighLimit / 70000, 2);
+    // 反转整个的条码显示体系；
+    OLED_DrawLine(gainFactor1 - gainFactor1 * pressureBaseLineADLowLimit / gainFactor2, 2);
+    OLED_DrawLine(gainFactor1 - gainFactor1 * pressureBaseLineADHighLimit / gainFactor2, 2);
 
     while (1)
     {
@@ -326,7 +329,8 @@ void contact_detection(void *pvParam)
 
         // ESP_LOGI("HX711C", "%u", contactPressureADVal);
 
-        ledBarLength = MIN(127, 127 * (contactPressureADVal) / (70000));
+        // 反转整个的条码显示体系；
+        ledBarLength = MIN(gainFactor1, gainFactor1 - gainFactor1 * (contactPressureADVal) / gainFactor2);
         if (contactPressureADVal > pressureBaseLineADLowLimit && contactPressureADVal <= pressureBaseLineADHighLimit)
             {contact_state = 1;} // 代表接触压力处在合适的状态;
         else if (contactPressureADVal <= pressureBaseLineADLowLimit)
@@ -363,6 +367,7 @@ void app_main(void)
     HX711_init();
 
     i2c_master_init();
+    delay_ms(1000);
     ADS1115_SetGain(GAIN_TWO);
     ADS1115_SetCompQue(COMPQUE_NONE);
     ADS1115_SetCompLat(COMPLAT_NONLAT);
@@ -382,10 +387,10 @@ void app_main(void)
     ESP_ERROR_CHECK(ret);
     ESP_ERROR_CHECK(esp_bt_controller_mem_release(ESP_BT_MODE_CLASSIC_BT));     // 初始化蓝牙
     ble_init();
-    delay_ms(500);
+    delay_ms(1000);
 
     relays_init();
-    delay_ms(500);      // 继电器12关,泵开直到检测到压强为-40kpa
+    delay_ms(1000);      // 继电器12关,泵开直到检测到压强为-40kpa
     extract();
 
     // 创建数据发送任务
@@ -401,6 +406,8 @@ void app_main(void)
     xTaskCreate(get_val, "get_val", 8192, NULL, 10, pTask3);
     xTaskCreate(ble_tx_task, "ble_tx", 8192, NULL, 6, pTask4);
 
+    ESP_LOGI(APPMAIN_TAG, "Version:1000202511180000");
+    // 给出一个版本信息：版本：1.0.0.0，时间：2025年11月18日，尾号：0000；
     // ESP_LOGE("1", "1");
     while (1)
     {
