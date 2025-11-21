@@ -18,6 +18,7 @@
   */
 
 #include "OLED.h"
+#include <string.h>
 
 /**
   * 数据存储格式：
@@ -146,7 +147,6 @@ void OLED_WriteData(uint8_t *Data, uint8_t Count)
                                               pdMS_TO_TICKS(1000));
     
     free(write_buffer); // 释放内存
-    
     if (ret != ESP_OK) {
         ESP_LOGE("OLED", "Write data failed: %s", esp_err_to_name(ret));
     }
@@ -240,7 +240,11 @@ void OLED_Init()
 }
 
 void OLED_DrawBar(uint8_t top,uint8_t Y){
-	uint8_t tmp=cursortop;
+
+  OLED_ClearLine(Y);
+  memset(&OLED_DisplayBuf[Y * OLED_WIDTH], 0xFF, top);
+  return;
+/* 	uint8_t tmp=cursortop;
 	if (tmp==top)return;
 	if (tmp>top){
 		for (;tmp>top;--tmp){
@@ -253,12 +257,25 @@ void OLED_DrawBar(uint8_t top,uint8_t Y){
 		}
 	}
 	cursortop=top;
-	return ;
+	return ; */
 }
 
+void OLED_ClearLine(uint8_t Y){
+    if (Y >= OLED_HEIGHT / 8) {
+        return;    // 超出有效范围时直接返回
+    }
+    memset(&OLED_DisplayBuf[Y * OLED_WIDTH], 0x00, OLED_WIDTH);
+    cursortop = 0;
+}
 
 void OLED_DrawLine(uint8_t X,uint8_t Y){
-  OLED_DisplayBuf[Y*OLED_WIDTH+X]^=0xFF;
+  OLED_DisplayBuf[Y*OLED_WIDTH+X]|=0xFF;
+}
+
+void OLED_Draw_Symmetric_Line(uint8_t X, uint8_t Y){
+  OLED_ClearLine(Y);
+  OLED_DrawLine(X, Y);
+  OLED_DrawLine((OLED_WIDTH - 1)-X, Y); 
 }
 
 /**
@@ -343,14 +360,8 @@ void OLED_Update(void)
   */
 void OLED_Clear(void)
 {
-	uint8_t i, j;
-	for (j = 0; j < 4; j ++)				//遍历8页
-	{
-		for (i = 0; i < 128; i ++)			//遍历128列
-		{
-			OLED_DisplayBuf[j*OLED_WIDTH+i] = 0x00;	//将显存数组数据全部清零
-		}
-	}
+	// 使用memset清空显存数组，提高效率。遍历4页。
+	memset(OLED_DisplayBuf, 0x00, sizeof(OLED_DisplayBuf));
 	cursortop=0;
 }
 
@@ -364,13 +375,10 @@ void OLED_Clear(void)
   */
 void OLED_Reverse(void)
 {
-	uint8_t i, j;
-	for (j = 0; j < 4; j ++)				//遍历8页
+	uint16_t i;
+	for (i = 0; i < sizeof(OLED_DisplayBuf); i ++)
 	{
-		for (i = 0; i < 128; i ++)			//遍历128列
-		{
-			OLED_DisplayBuf[j*OLED_WIDTH+i] ^= 0xFF;	//将显存数组数据全部取反
-		}
+		OLED_DisplayBuf[i] ^= 0xFF;	//将显存数组数据全部取反
 	}
 }
 	

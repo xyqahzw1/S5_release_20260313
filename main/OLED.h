@@ -25,10 +25,10 @@
 
 /*********************参数宏定义*/
 
-#define OLED_WIDTH 128
+#define OLED_WIDTH  128
 #define OLED_HEIGHT 32
 
-#define OLED_ADDR    0x3C
+#define OLED_ADDR   0x3C
 
 #define OLED_I2C    I2C_NUM_1
 #define OLED_SCL    38
@@ -59,6 +59,9 @@ void OLED_Reverse(void);
 /*绘图函数*/
 void OLED_DrawBar(uint8_t top,uint8_t Y);
 void OLED_DrawLine(uint8_t X,uint8_t Y);
+void OLED_Draw_Symmetric_Line(uint8_t X, uint8_t Y);
+void OLED_ClearLine(uint8_t Y);
+
 
 /*********************函数声明*/
 
