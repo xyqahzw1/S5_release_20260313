@@ -74,7 +74,7 @@
   * 随后调用OLED_Update函数或OLED_UpdateArea函数
   * 才会将显存数组的数据发送到OLED硬件，进行显示
   */
-uint8_t OLED_DisplayBuf[OLED_WIDTH*OLED_HEIGHT/8];
+uint8_t OLED_DisplayBuf[OLED_WIDTH * OLED_PAGES];
 uint8_t cursortop=0;
 // //I2C总线句柄
 // i2c_master_bus_handle_t oled_bus_handle;
@@ -260,17 +260,40 @@ void OLED_DrawBar(uint8_t top,uint8_t Y){
 	return ; */
 }
 
+void OLED_DrawBar2(uint8_t top,uint8_t Y){
+  OLED_ClearLine2(Y);
+  memset(&OLED_DisplayBuf[Y * OLED_WIDTH], 0xFF, top);
+  memset(&OLED_DisplayBuf[(OLED_PAGES - 1 - Y) * OLED_WIDTH], 0xFF, top);
+  return;
+}
+
 void OLED_ClearLine(uint8_t Y){
-    if (Y >= OLED_HEIGHT / 8) {
+    if (Y >= OLED_PAGES) {
         return;    // 超出有效范围时直接返回
     }
     memset(&OLED_DisplayBuf[Y * OLED_WIDTH], 0x00, OLED_WIDTH);
     cursortop = 0;
 }
 
+void OLED_ClearLine2(uint8_t Y){
+    if (Y >= OLED_PAGES) {
+        return;    // 超出有效范围时直接返回
+    }
+    memset(&OLED_DisplayBuf[Y * OLED_WIDTH], 0x00, OLED_WIDTH);
+    memset(&OLED_DisplayBuf[(OLED_PAGES - 1 - Y) * OLED_WIDTH], 0x00, OLED_WIDTH);
+    cursortop = 0;
+}
+
+
 void OLED_DrawLine(uint8_t X,uint8_t Y){
   OLED_DisplayBuf[Y*OLED_WIDTH+X]|=0xFF;
 }
+
+void OLED_DrawLine2(uint8_t X,uint8_t Y){
+  OLED_DisplayBuf[Y*OLED_WIDTH+X]|=0xFF;
+  OLED_DisplayBuf[(OLED_PAGES - 1 - Y) * OLED_WIDTH + X]|=0xFF;
+}
+
 
 void OLED_Draw_Symmetric_Line(uint8_t X, uint8_t Y){
   OLED_ClearLine(Y);
@@ -278,6 +301,11 @@ void OLED_Draw_Symmetric_Line(uint8_t X, uint8_t Y){
   OLED_DrawLine((OLED_WIDTH - 1)-X, Y); 
 }
 
+void OLED_Draw_Symmetric_Line2(uint8_t X, uint8_t Y){
+  OLED_ClearLine2(Y);
+  OLED_DrawLine2(X, Y);
+  OLED_DrawLine2((OLED_WIDTH - 1)-X, Y); 
+}
 /**
   * 函    数：OLED设置显示光标位置
   * 参    数：Page 指定光标所在的页，范围：0-7

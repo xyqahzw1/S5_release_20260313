@@ -27,6 +27,7 @@
 
 #define OLED_WIDTH  128
 #define OLED_HEIGHT 32
+#define OLED_PAGES  (OLED_HEIGHT / 8)
 
 #define OLED_ADDR   0x3C
 
@@ -61,6 +62,11 @@ void OLED_DrawBar(uint8_t top,uint8_t Y);
 void OLED_DrawLine(uint8_t X,uint8_t Y);
 void OLED_Draw_Symmetric_Line(uint8_t X, uint8_t Y);
 void OLED_ClearLine(uint8_t Y);
+
+void OLED_DrawBar2(uint8_t top,uint8_t Y);
+void OLED_DrawLine2(uint8_t X,uint8_t Y);
+void OLED_Draw_Symmetric_Line2(uint8_t X, uint8_t Y);
+void OLED_ClearLine2(uint8_t Y);
 
 
 /*********************函数声明*/

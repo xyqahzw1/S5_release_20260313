@@ -39,8 +39,10 @@
 #define BLE_ACCMU_ITEMS 5                     // 5帧放在一起形成一个大包；
 #define SINGLE_FRAME_LEN 13                   // 单条数据的长度；
 #define MIN_CONTACT_PRESSURE_QUEUE_LEN 3      // 最小能支持的接触压力数据的长度；
-#define OLED_PRESSURE_RANGE_ROW 2             // 用于显示压力范围的列：第2列；
-#define OLED_PRESSURE_STATUS_ROW 3            // 用于显示当前压力水平的列：第3列；
+#define OLED_PRESSURE_RANGE_ROW1 0            // 用于显示压力范围的列：第1列；
+#define OLED_PRESSURE_RANGE_ROW2 4            // 用于显示压力范围的列：第1列；
+#define OLED_PRESSURE_STATUS_ROW1 1           // 用于显示当前压力水平的列：第2列；
+#define OLED_PRESSURE_STATUS_ROW2 3           // 用于显示当前压力水平的另外一列：第3列；
 
 #ifndef MIN
 #define MIN(a, b) (((a) < (b)) ? (a) : (b))
@@ -176,7 +178,8 @@ static void ledBar_control_task(void *pvParam)
     {
         xLastWakeTime = xTaskGetTickCount();
         if(contact_detect_running){
-            OLED_DrawBar(ledBarLength, OLED_PRESSURE_STATUS_ROW);
+            //OLED_DrawBar(ledBarLength, OLED_PRESSURE_STATUS_ROW1);
+            OLED_DrawBar2(ledBarLength, OLED_PRESSURE_STATUS_ROW1);
             OLED_Update();
         }
         vTaskDelayUntil(&xLastWakeTime, xBlinkInterval);
@@ -334,7 +337,8 @@ void contact_detection(void *pvParam)
             unsigned queueLen = (unsigned)queue_count();
             if (queueLen > MIN_CONTACT_PRESSURE_QUEUE_LEN)
             {
-                OLED_Draw_Symmetric_Line(curBarPos, OLED_PRESSURE_RANGE_ROW);
+                //OLED_Draw_Symmetric_Line(curBarPos, OLED_PRESSURE_RANGE_ROW1);
+                OLED_Draw_Symmetric_Line2(curBarPos, OLED_PRESSURE_RANGE_ROW1);
                 curBarPos += 2;
                 if (curBarPos > maxBarPos)
                 {
@@ -343,7 +347,8 @@ void contact_detection(void *pvParam)
             }
             else
             {
-                OLED_ClearLine(OLED_PRESSURE_RANGE_ROW);
+                OLED_ClearLine2(OLED_PRESSURE_RANGE_ROW1);
+                //OLED_ClearLine(OLED_PRESSURE_RANGE_ROW1);
             }
             OLED_Update();
             vTaskDelayUntil(&xLastWakeTime, xBlinkInterval);
@@ -351,9 +356,12 @@ void contact_detection(void *pvParam)
         }
 
         // 如果进入了压力检测阶段，那两个竖条就要归位了，用来显示合适的压力区间；
-        OLED_ClearLine(OLED_PRESSURE_RANGE_ROW);
-        OLED_DrawLine(gainFactor1 - gainFactor1 * pressureBaseLineADLowLimit / gainFactor2, OLED_PRESSURE_RANGE_ROW);
-        OLED_DrawLine(gainFactor1 - gainFactor1 * pressureBaseLineADHighLimit / gainFactor2, OLED_PRESSURE_RANGE_ROW);
+        //OLED_ClearLine(OLED_PRESSURE_RANGE_ROW1);
+        OLED_ClearLine2(OLED_PRESSURE_RANGE_ROW1);
+        //OLED_DrawLine(gainFactor1 - gainFactor1 * pressureBaseLineADLowLimit / gainFactor2, OLED_PRESSURE_RANGE_ROW1);
+        OLED_DrawLine2(gainFactor1 - gainFactor1 * pressureBaseLineADLowLimit / gainFactor2, OLED_PRESSURE_RANGE_ROW1);
+        //OLED_DrawLine(gainFactor1 - gainFactor1 * pressureBaseLineADHighLimit / gainFactor2, OLED_PRESSURE_RANGE_ROW1);
+        OLED_DrawLine2(gainFactor1 - gainFactor1 * pressureBaseLineADHighLimit / gainFactor2, OLED_PRESSURE_RANGE_ROW1);
 
         if (!getval_running)
         {

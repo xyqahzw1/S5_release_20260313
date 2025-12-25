@@ -9,6 +9,7 @@ uint32_t calibration=1;
 extern uint32_t pressureHX711BaseLine;
 
 static SemaphoreHandle_t s_hx711_mutex = NULL;
+static StaticSemaphore_t s_hx711_mutex_buf;
 static uint32_t s_last_raw = 0;
 static bool s_last_raw_valid = false;
 
@@ -52,7 +53,7 @@ void HX711_init(){
     delay_ms(100);
     if (s_hx711_mutex == NULL)
     {
-        s_hx711_mutex = xSemaphoreCreateMutex();
+        s_hx711_mutex = xSemaphoreCreateMutexStatic(&s_hx711_mutex_buf);
         configASSERT(s_hx711_mutex);
     }
 
@@ -77,7 +78,7 @@ bool HX711_Read(uint32_t *out_value) {
     }
     if (s_hx711_mutex == NULL)
     {
-        s_hx711_mutex = xSemaphoreCreateMutex();
+        s_hx711_mutex = xSemaphoreCreateMutexStatic(&s_hx711_mutex_buf);
         configASSERT(s_hx711_mutex);
     }
 

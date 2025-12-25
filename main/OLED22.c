@@ -73,7 +73,7 @@
   * 随后调用OLED_Update函数或OLED_UpdateArea函数
   * 才会将显存数组的数据发送到OLED硬件，进行显示
   */
-uint8_t OLED_DisplayBuf[OLED_WIDTH*OLED_HEIGHT/8];
+uint8_t OLED_DisplayBuf[OLED_WIDTH * OLED_PAGES];
 
 uint8_t cursortop=0;
 
