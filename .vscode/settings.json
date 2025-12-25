@@ -8,5 +8,18 @@
     "mybluetooth.h": "c",
     "oled.h": "c",
     "bump.h": "c"
-  }
+  },
+  "idf.port": "/dev/tty.usbserial-110",
+  "idf.openOcdConfigs": [
+    "board/esp32s3-builtin.cfg"
+  ],
+  "idf.customExtraVars": {
+    "IDF_TARGET": "esp32s3"
+  },
+  "clangd.path": "/Users/zyzy/.espressif/tools/esp-clang/esp-18.1.2_20240912/esp-clang/bin/clangd",
+  "clangd.arguments": [
+    "--background-index",
+    "--query-driver=**",
+    "--compile-commands-dir=/Users/zyzy/Desktop/A1_s5_cy_101_release-master/build"
+  ]
 }

@@ -101,6 +101,8 @@ static void get_val(void *arg)
 
     uint16_t temp = 0;
     TickType_t xLastWakeTime;
+    const TickType_t sample_delay_ticks = pdMS_TO_TICKS(8);
+    configASSERT(sample_delay_ticks > 0); // ensure config tick rate supports 8 ms
 
     while (1)
     {
@@ -159,7 +161,7 @@ static void get_val(void *arg)
             // ESP_LOGI(APPMAIN_TAG, "queued frames: %u",
             //         (unsigned)uxQueueMessagesWaiting(g_sample_queue));
         }
-        vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(8));
+        vTaskDelayUntil(&xLastWakeTime, sample_delay_ticks);
     }
 }
 
