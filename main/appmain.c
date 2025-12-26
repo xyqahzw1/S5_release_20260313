@@ -338,17 +338,19 @@ void contact_detection(void *pvParam)
             if (queueLen > MIN_CONTACT_PRESSURE_QUEUE_LEN)
             {
                 //OLED_Draw_Symmetric_Line(curBarPos, OLED_PRESSURE_RANGE_ROW1);
-                OLED_Draw_Symmetric_Line2(curBarPos, OLED_PRESSURE_RANGE_ROW1);
+                /*OLED_Draw_Symmetric_Line2(curBarPos, OLED_PRESSURE_RANGE_ROW1);
                 curBarPos += 2;
                 if (curBarPos > maxBarPos)
                 {
                     curBarPos = 0;
-                }
+                }*/
+                OLED_DrawPressButtonFigure();
             }
             else
             {
-                OLED_ClearLine2(OLED_PRESSURE_RANGE_ROW1);
+                //OLED_ClearLine2(OLED_PRESSURE_RANGE_ROW1);
                 //OLED_ClearLine(OLED_PRESSURE_RANGE_ROW1);
+                OLED_DrawHandleOnSlotFigure();
             }
             OLED_Update();
             vTaskDelayUntil(&xLastWakeTime, xBlinkInterval);

@@ -76,6 +76,9 @@
   */
 uint8_t OLED_DisplayBuf[OLED_WIDTH * OLED_PAGES];
 uint8_t cursortop=0;
+int OLED_State = 0;       // OLED状态码：0-一般状态；1-放回插座；2-按下按钮；
+int OLED_NeedUpdate = 0;  // 确认是否需要update的函数；
+
 // //I2C总线句柄
 // i2c_master_bus_handle_t oled_bus_handle;
 
@@ -240,30 +243,19 @@ void OLED_Init()
 }
 
 void OLED_DrawBar(uint8_t top,uint8_t Y){
-
   OLED_ClearLine(Y);
   memset(&OLED_DisplayBuf[Y * OLED_WIDTH], 0xFF, top);
+  OLED_NeedUpdate = 1;
+  OLED_State = 0;
   return;
-/* 	uint8_t tmp=cursortop;
-	if (tmp==top)return;
-	if (tmp>top){
-		for (;tmp>top;--tmp){
-			OLED_DisplayBuf[Y*OLED_WIDTH+tmp]^=0xFF;
-		}
-	}
-	else {
-		for (++tmp;tmp<=top;++tmp){
-			OLED_DisplayBuf[Y*OLED_WIDTH+tmp]^=0xFF;
-		}
-	}
-	cursortop=top;
-	return ; */
 }
 
 void OLED_DrawBar2(uint8_t top,uint8_t Y){
   OLED_ClearLine2(Y);
   memset(&OLED_DisplayBuf[Y * OLED_WIDTH], 0xFF, top);
   memset(&OLED_DisplayBuf[(OLED_PAGES - 1 - Y) * OLED_WIDTH], 0xFF, top);
+  OLED_NeedUpdate = 1;
+  OLED_State = 0;
   return;
 }
 
@@ -273,6 +265,8 @@ void OLED_ClearLine(uint8_t Y){
     }
     memset(&OLED_DisplayBuf[Y * OLED_WIDTH], 0x00, OLED_WIDTH);
     cursortop = 0;
+    OLED_NeedUpdate = 1;
+    OLED_State = 0;
 }
 
 void OLED_ClearLine2(uint8_t Y){
@@ -282,16 +276,37 @@ void OLED_ClearLine2(uint8_t Y){
     memset(&OLED_DisplayBuf[Y * OLED_WIDTH], 0x00, OLED_WIDTH);
     memset(&OLED_DisplayBuf[(OLED_PAGES - 1 - Y) * OLED_WIDTH], 0x00, OLED_WIDTH);
     cursortop = 0;
+    OLED_NeedUpdate = 1;
+    OLED_State = 0;
 }
 
+void OLED_DrawHandleOnSlotFigure() {
+  if (OLED_State != 1) {
+    OLED_Figure(handleOnSlotDisplayBuf);
+    OLED_NeedUpdate = 1;
+    OLED_State = 1;
+  }
+}
+
+void OLED_DrawPressButtonFigure(){
+  if (OLED_State != 2) {
+    OLED_Figure(handlePressButtonDisplayBuf);
+    OLED_NeedUpdate = 1;
+    OLED_State = 2;
+  }
+}
 
 void OLED_DrawLine(uint8_t X,uint8_t Y){
   OLED_DisplayBuf[Y*OLED_WIDTH+X]|=0xFF;
+  OLED_NeedUpdate = 1;
+  OLED_State = 0;
 }
 
 void OLED_DrawLine2(uint8_t X,uint8_t Y){
   OLED_DisplayBuf[Y*OLED_WIDTH+X]|=0xFF;
   OLED_DisplayBuf[(OLED_PAGES - 1 - Y) * OLED_WIDTH + X]|=0xFF;
+  OLED_NeedUpdate = 1;
+  OLED_State = 0;
 }
 
 
@@ -299,12 +314,16 @@ void OLED_Draw_Symmetric_Line(uint8_t X, uint8_t Y){
   OLED_ClearLine(Y);
   OLED_DrawLine(X, Y);
   OLED_DrawLine((OLED_WIDTH - 1)-X, Y); 
+  OLED_NeedUpdate = 1;
+  OLED_State = 0;
 }
 
 void OLED_Draw_Symmetric_Line2(uint8_t X, uint8_t Y){
   OLED_ClearLine2(Y);
   OLED_DrawLine2(X, Y);
   OLED_DrawLine2((OLED_WIDTH - 1)-X, Y); 
+  OLED_NeedUpdate = 1;
+  OLED_State = 0;
 }
 /**
   * 函    数：OLED设置显示光标位置
@@ -366,19 +385,19 @@ uint32_t OLED_Pow(uint32_t X, uint32_t Y)
   *           才会将显存数组的数据发送到OLED硬件，进行显示
   *           故调用显示函数后，要想真正地呈现在屏幕上，还需调用更新函数
   */
-void OLED_Update(void)
-{
-	uint8_t j;
-	/*遍历每一页*/
-	for (j = 0; j < 4; j ++)
-	{
-		/*设置光标位置为每一页的第一列*/
-		OLED_SetCursor(j, 0);
-		/*连续写入128个数据，将显存数组的数据写入到OLED硬件*/
-		OLED_WriteData(&OLED_DisplayBuf[j*OLED_WIDTH], OLED_WIDTH);
-	}
+void OLED_Update(void) {
+  if (OLED_NeedUpdate) {
+    uint8_t j;
+    /*遍历每一页*/
+    for (j = 0; j < 4; j++) {
+      /*设置光标位置为每一页的第一列*/
+      OLED_SetCursor(j, 0);
+      /*连续写入128个数据，将显存数组的数据写入到OLED硬件*/
+      OLED_WriteData(&OLED_DisplayBuf[j * OLED_WIDTH], OLED_WIDTH);
+    }
+  }
+  OLED_NeedUpdate = 0;
 }
-
 
 /**
   * 函    数：将OLED显存数组全部清零
@@ -391,6 +410,22 @@ void OLED_Clear(void)
 	// 使用memset清空显存数组，提高效率。遍历4页。
 	memset(OLED_DisplayBuf, 0x00, sizeof(OLED_DisplayBuf));
 	cursortop=0;
+  OLED_NeedUpdate = 1;
+}
+
+/**
+  * 函    数：OLED_Figure
+  * 参    数：image 显示数据的指针，长度应等于显存大小
+  * 返 回 值：无
+  * 说    明：将传入的图像数据直接复制到显存数组
+  */
+void OLED_Figure(uint8_t *image)
+{
+	if (image == NULL) {
+		return;
+	}
+	memcpy(OLED_DisplayBuf, image, sizeof(OLED_DisplayBuf));
+  OLED_NeedUpdate = 1;
 }
 
 
@@ -408,8 +443,10 @@ void OLED_Reverse(void)
 	{
 		OLED_DisplayBuf[i] ^= 0xFF;	//将显存数组数据全部取反
 	}
+  OLED_NeedUpdate = 1;
 }
 	
+
 
 
 
